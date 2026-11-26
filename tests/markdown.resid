@@ -36,6 +36,13 @@ Int main() {
         check("attribute breakout", md("[a](https://x/\"onmouseover=\"y)"), "<p><a href=\"https://x/&quot;onmouseover=&quot;y\" rel=\"nofollow noopener\">a</a></p>\n"),
         check("escapes", md("\\*not em\\* \\[x\\] 1 \\< 2 & 3"), "<p>*not em* [x] 1 &lt; 2 &amp; 3</p>\n"),
         check("unmatched", md("a * b ** c [d] (e) `f"), "<p>a * b ** c [d] (e) `f</p>\n"),
+        // A README is untrusted: its shapes cost time linear in its length.
+        // Before the bounds these took minutes (run.sh gives a test 60 s).
+        check("deep list is text past 16", str_contains(md(str_repeat("- ", 18) + "x"), str_repeat("<li><ul>\n", 15) + "<li>- - x</li>"), true),
+        check("deep quote is text past 16", str_contains(md(str_repeat("> ", 18) + "x"), str_repeat("<blockquote>\n", 16) + "<p>&gt; &gt; x</p>"), true),
+        check("short row spans", md("| a | b | c |\n|---|:-:|---|\n| 1 |\n| 1 | 2 |"), "<table><thead><tr><th>a</th><th style=\"text-align:center\">b</th><th>c</th></tr></thead><tbody><tr><td>1</td><td colspan=\"2\"></td></tr><tr><td>1</td><td style=\"text-align:center\">2</td><td></td></tr></tbody></table>\n"),
+        check("pathological sizes", f"{str_len(md(str_repeat("- ", 8000) + "x"))} {str_len(md(str_repeat("> ", 8000) + "x"))} {str_len(md(str_repeat("**a ", 8000)))} {str_len(md(str_repeat("*a ", 8000)))} {str_len(md(str_repeat("~~a ", 8000)))} {str_len(md(str_repeat("[a](", 8000)))} {str_len(md(str_repeat("|a", 2000) + "|\n" + str_repeat("|-", 2000) + "|\n" + str_repeat("|x\n", 2000)))}",
+            "16305 40361 32007 24007 32007 32008 106055"),
         check("crlf and tabs", md("a\r\n\r\n\tcode"), "<p>a</p>\n<pre><code>code</code></pre>\n")
     ];
     return status(r, 0);

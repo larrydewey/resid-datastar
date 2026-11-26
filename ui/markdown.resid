@@ -13,7 +13,7 @@ import "../src/datastar.resid";
 
 pub Str md_html(Str text, Str base) {
     List(Str) ls = str_split(str_replace(str_replace(text, "\r\n", "\n"), "\t", "    "), "\n");
-    return md_blocks(ls, 0, base, StrBuf());
+    return md_blocks(ls, 0, base, 0, StrBuf());
 }
 
 // md_html for a page that has ids of its own: every heading id and every
@@ -167,10 +167,15 @@ Bool md_starts_block(Str s) {
 
 // ─── Blocks ─────────────────────────────────────────────────────────────
 
-Str md_blocks(List(Str) ls, Int i, Str base, StrBuf b) {
+// Lists and quotes nest at most this deep; a marker deeper than that is
+// text. One line of "- - - ..." or "> > > ..." is otherwise a container
+// per marker, each rendered over again (8000 of them took a minute).
+Int md_max_depth() { return 16; }
+
+Str md_blocks(List(Str) ls, Int i, Str base, Int depth, StrBuf b) {
     if (i >= ls.len()) { return b.finish(); }
     Str s = ls[i];
-    if (md_blank(s)) { return md_blocks(ls, i + 1, base, b); }
+    if (md_blank(s)) { return md_blocks(ls, i + 1, base, depth, b); }
     Str fence = md_fence(s);
     if (fence != "") {
         Str info = str_trim(str_slice(md_ltrim(s), str_len(fence), str_len(md_ltrim(s))));
@@ -180,31 +185,31 @@ Str md_blocks(List(Str) ls, Int i, Str base, StrBuf b) {
         Str code = md_join_dedent(ls, i + 1, end, ind, StrBuf());
         Str cls = if (lang == "") { "" } else { " class=\"language-" + ds_escape_attr(lang) + "\"" };
         Int next = if (end < ls.len()) { end + 1 } else { end };
-        return md_blocks(ls, next, base, b.push("<pre><code" + cls + ">" + md_esc(code) + "</code></pre>\n"));
+        return md_blocks(ls, next, base, depth, b.push("<pre><code" + cls + ">" + md_esc(code) + "</code></pre>\n"));
     }
     Int h = md_heading(s);
     if (h > 0) {
         Str t = md_ltrim(s);
         Str body = md_strip_closing(str_trim(str_slice(t, h, str_len(t))));
         Str tag = f"h{h}";
-        return md_blocks(ls, i + 1, base, b.push("<" + tag + " id=\"" + md_slug(body) + "\">" + md_inline(body, base) + "</" + tag + ">\n"));
+        return md_blocks(ls, i + 1, base, depth, b.push("<" + tag + " id=\"" + md_slug(body) + "\">" + md_inline(body, base) + "</" + tag + ">\n"));
     }
-    if (md_hr(s)) { return md_blocks(ls, i + 1, base, b.push("<hr>\n")); }
-    if (md_quote(s)) {
+    if (md_hr(s)) { return md_blocks(ls, i + 1, base, depth, b.push("<hr>\n")); }
+    if (depth < md_max_depth() && md_quote(s)) {
         Int end = md_quote_end(ls, i);
         List(Str) inner = md_unquote(ls, i, end, ListBuf());
-        return md_blocks(ls, end, base, b.push("<blockquote>\n" + md_blocks(inner, 0, base, StrBuf()) + "</blockquote>\n"));
+        return md_blocks(ls, end, base, depth, b.push("<blockquote>\n" + md_blocks(inner, 0, base, depth + 1, StrBuf()) + "</blockquote>\n"));
     }
     MdMark m = md_mark(s);
-    if (m.kind != 0) { return md_list(ls, i, m, base, b); }
+    if (depth < md_max_depth() && m.kind != 0) { return md_list(ls, i, m, base, depth, b); }
     if (md_indent(s, 0) >= 4) {
         Int end = md_indented_end(ls, i);
         Str code = md_join_dedent(ls, i, end, 4, StrBuf());
-        return md_blocks(ls, end, base, b.push("<pre><code>" + md_esc(md_trim_trailing_newlines(code)) + "</code></pre>\n"));
+        return md_blocks(ls, end, base, depth, b.push("<pre><code>" + md_esc(md_trim_trailing_newlines(code)) + "</code></pre>\n"));
     }
     if (i + 1 < ls.len() && str_contains(s, "|") && md_table_sep(ls[i + 1])) {
         Int end = md_table_end(ls, i + 2);
-        return md_blocks(ls, end, base, b.push(md_table(ls, i, end, base)));
+        return md_blocks(ls, end, base, depth, b.push(md_table(ls, i, end, base)));
     }
     Int pend = md_para_end(ls, i + 1);
     // A setext heading: a paragraph underlined with === or ---.
@@ -212,9 +217,9 @@ Str md_blocks(List(Str) ls, Int i, Str base, StrBuf b) {
     Str text = md_join_lines(ls, i, pend, StrBuf());
     if (setext) {
         Str tag2 = if (md_only(str_trim(ls[pend]), 61, 1)) { "h1" } else { "h2" };
-        return md_blocks(ls, pend + 1, base, b.push("<" + tag2 + " id=\"" + md_slug(text) + "\">" + md_inline(text, base) + "</" + tag2 + ">\n"));
+        return md_blocks(ls, pend + 1, base, depth, b.push("<" + tag2 + " id=\"" + md_slug(text) + "\">" + md_inline(text, base) + "</" + tag2 + ">\n"));
     }
-    return md_blocks(ls, pend, base, b.push("<p>" + md_inline(text, base) + "</p>\n"));
+    return md_blocks(ls, pend, base, depth, b.push("<p>" + md_inline(text, base) + "</p>\n"));
 }
 
 Str md_strip_closing(Str s) {
@@ -316,16 +321,16 @@ Str md_join_lines(List(Str) ls, Int i, Int end, StrBuf b) {
 // ─── Lists ──────────────────────────────────────────────────────────────
 
 // One list: items of the same kind until something else starts.
-Str md_list(List(Str) ls, Int i, MdMark first, Str base, StrBuf b) {
+Str md_list(List(Str) ls, Int i, MdMark first, Str base, Int depth, StrBuf b) {
     Str open = if (first.kind == 1) { "<ul>\n" } else { if (first.start == 1) { "<ol>\n" } else { f"<ol start=\"{first.start}\">\n" } };
     Str close = if (first.kind == 1) { "</ul>\n" } else { "</ol>\n" };
-    MdItems items = md_items(ls, i, first.kind, md_indent(ls[i], 0), base, false, StrBuf());
-    return md_blocks(ls, items.end, base, b.push(open).push(items.html).push(close));
+    MdItems items = md_items(ls, i, first.kind, md_indent(ls[i], 0), base, depth, false, StrBuf());
+    return md_blocks(ls, items.end, base, depth, b.push(open).push(items.html).push(close));
 }
 
 type MdItems = { Str html; Int end; };
 
-MdItems md_items(List(Str) ls, Int i, Int kind, Int ind, Str base, Bool loose, StrBuf b) {
+MdItems md_items(List(Str) ls, Int i, Int kind, Int ind, Str base, Int depth, Bool loose, StrBuf b) {
     MdMark m = if (i < ls.len()) { md_mark(ls[i]) } else { MdMark { .kind = 0, .content = 0, .start = 0 } };
     if (i >= ls.len() || m.kind != kind || md_indent(ls[i], 0) > ind + 3 || md_indent(ls[i], 0) < ind) {
         return MdItems { .html = b.finish(), .end = i };
@@ -339,10 +344,10 @@ MdItems md_items(List(Str) ls, Int i, Int kind, Int ind, Str base, Bool loose, S
     Bool gap = real_end < end && end < ls.len() && md_mark(ls[end]).kind == kind;
     Bool inner_gap = md_has_inner_blank(body, 0, real_end - i);
     Bool is_loose = loose || gap || inner_gap;
-    Str rendered = md_blocks(body, 0, base, StrBuf());
+    Str rendered = md_blocks(body, 0, base, depth + 1, StrBuf());
     Str html = if (is_loose) { rendered } else { md_tighten(rendered) };
     Str task = md_task(html);
-    return md_items(ls, end, kind, ind, base, is_loose, b.push("<li>" + task + "</li>\n"));
+    return md_items(ls, end, kind, ind, base, depth, is_loose, b.push("<li>" + task + "</li>\n"));
 }
 
 // `[ ]` / `[x]` at an item's start become checkboxes.
@@ -422,6 +427,11 @@ Str md_rows(List(Str) ls, Int i, Int end, List(Str) aligns, Str base, StrBuf b) 
 // One row, padded or cut to the header's width.
 Str md_row(List(Str) cs, List(Str) aligns, Str tag, Int i, Str base, StrBuf b) {
     if (i >= aligns.len()) { return b.finish(); }
+    // Missing cells are one spanning cell, so a short row costs its own
+    // length, not the header's (a 2000-column header and 2000 rows of
+    // one cell came to 36 MB).
+    Int missing = aligns.len() - i;
+    if (i >= cs.len() && missing > 1) { return b.push("<" + tag + f" colspan=\"{missing}\"></" + tag + ">").finish(); }
     Str text = if (i < cs.len()) { str_trim(cs[i]) } else { "" };
     Str style = if (aligns[i] == "") { "" } else { " style=\"text-align:" + aligns[i] + "\"" };
     return md_row(cs, aligns, tag, i + 1, base, b.push("<" + tag + style + ">" + md_inline(text, base) + "</" + tag + ">"));
@@ -429,7 +439,7 @@ Str md_row(List(Str) cs, List(Str) aligns, Str tag, Int i, Str base, StrBuf b) {
 
 // ─── Inline ─────────────────────────────────────────────────────────────
 
-pub Str md_inline(Str s, Str base) { return md_in(s, 0, base, StrBuf()); }
+pub Str md_inline(Str s, Str base) { return md_in(s, 0, base, 0, StrBuf()); }
 
 Bool md_punct(Int c) { return (c >= 33 && c <= 47) || (c >= 58 && c <= 64) || (c >= 91 && c <= 96) || (c >= 123 && c <= 126); }
 
@@ -437,13 +447,18 @@ Bool md_space(Int c) { return c == 32 || c == 10 || c == 2; }
 
 Bool md_alnum(Int c) { return (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c > 127; }
 
-Str md_in(Str s, Int i, Str base, StrBuf b) {
+// `dead` holds a bit for each emphasis delimiter that has already found
+// no closer in `s` (1 "**", 2 "__", 4 "~~", 8 "*", 16 "_"): a closer's
+// validity depends only on its position, so none lies past a later
+// opener either, and the search is not made again. Without it each of n
+// unclosed openers scanned the rest of the text (n squared).
+Str md_in(Str s, Int i, Str base, Int dead, StrBuf b) {
     Int n = str_len(s);
     if (i >= n) { return b.finish(); }
     Int c = str_char_at(s, i);
     Int nx = if (i + 1 < n) { str_char_at(s, i + 1) } else { 0 };
-    if (c == 92 && md_punct(nx)) { return md_in(s, i + 2, base, b.push(md_esc(str_from_code(nx)))); }
-    if (c == 2) { return md_in(s, i + 1, base, b.push("<br>\n")); }
+    if (c == 92 && md_punct(nx)) { return md_in(s, i + 2, base, dead, b.push(md_esc(str_from_code(nx)))); }
+    if (c == 2) { return md_in(s, i + 1, base, dead, b.push("<br>\n")); }
     if (c == 96) {
         Int k = md_run(s, i, 96);
         Str ticks = str_slice(s, i, k);
@@ -452,9 +467,9 @@ Str md_in(Str s, Int i, Str base, StrBuf b) {
             Str code0 = str_replace(str_slice(s, k, close), "\n", " ");
             Bool pad = str_len(code0) >= 2 && str_starts_with(code0, " ") && str_ends_with(code0, " ") && str_trim(code0) != "";
             Str code = if (pad) { str_slice(code0, 1, str_len(code0) - 1) } else { code0 };
-            return md_in(s, close + str_len(ticks), base, b.push("<code>" + md_esc(code) + "</code>"));
+            return md_in(s, close + str_len(ticks), base, dead, b.push("<code>" + md_esc(code) + "</code>"));
         }
-        return md_in(s, k, base, b.push(ticks));
+        return md_in(s, k, base, dead, b.push(ticks));
     }
     if (c == 33 && nx == 91) {
         MdLink img = md_link_at(s, i + 1);
@@ -462,7 +477,7 @@ Str md_in(Str s, Int i, Str base, StrBuf b) {
             Str alt = md_plain(img.text);
             Str label = if (alt == "") { "image" } else { alt };
             Str url = md_url(img.url, base);
-            return md_in(s, img.end, base, b.push("<a class=\"md-img\" href=\"" + ds_escape_attr(url) + "\" rel=\"nofollow noopener\">" + md_esc(label) + "</a>"));
+            return md_in(s, img.end, base, dead, b.push("<a class=\"md-img\" href=\"" + ds_escape_attr(url) + "\" rel=\"nofollow noopener\">" + md_esc(label) + "</a>"));
         }
     }
     if (c == 91) {
@@ -470,7 +485,7 @@ Str md_in(Str s, Int i, Str base, StrBuf b) {
         if (lk.ok) {
             Str url = md_url(lk.url, base);
             Str title = if (lk.title == "") { "" } else { " title=\"" + ds_escape_attr(lk.title) + "\"" };
-            return md_in(s, lk.end, base, b.push("<a href=\"" + ds_escape_attr(url) + "\"" + title + " rel=\"nofollow noopener\">" + md_inline(lk.text, base) + "</a>"));
+            return md_in(s, lk.end, base, dead, b.push("<a href=\"" + ds_escape_attr(url) + "\"" + title + " rel=\"nofollow noopener\">" + md_inline(lk.text, base) + "</a>"));
         }
     }
     if (c == 60) {
@@ -480,37 +495,41 @@ Str md_in(Str s, Int i, Str base, StrBuf b) {
         Bool mail = gt > i && !str_contains(inner, " ") && !str_contains(inner, ":") && str_contains(inner, "@") && str_contains(inner, ".");
         if (auto || mail) {
             Str href = if (mail) { "mailto:" + inner } else { inner };
-            return md_in(s, gt + 1, base, b.push("<a href=\"" + ds_escape_attr(href) + "\" rel=\"nofollow noopener\">" + md_esc(inner) + "</a>"));
+            return md_in(s, gt + 1, base, dead, b.push("<a href=\"" + ds_escape_attr(href) + "\" rel=\"nofollow noopener\">" + md_esc(inner) + "</a>"));
         }
     }
     if ((c == 104) && (str_starts_with(str_slice(s, i, n), "https://") || str_starts_with(str_slice(s, i, n), "http://")) && (i == 0 || !md_alnum(str_char_at(s, i - 1)))) {
         Int e0 = md_url_end(s, i);
         Int e = md_url_trim(s, i, e0);
         Str u = str_slice(s, i, e);
-        return md_in(s, e, base, b.push("<a href=\"" + ds_escape_attr(u) + "\" rel=\"nofollow noopener\">" + md_esc(u) + "</a>"));
+        return md_in(s, e, base, dead, b.push("<a href=\"" + ds_escape_attr(u) + "\" rel=\"nofollow noopener\">" + md_esc(u) + "</a>"));
     }
-    if ((c == 42 || c == 95) && nx == c) {
-        Str d2 = str_slice(s, i, i + 2);
-        Int close2 = md_close(s, d2, i + 2, c == 95);
-        if (close2 > i + 2 && md_opens(s, i, 2, c == 95)) {
-            return md_in(s, close2 + 2, base, b.push("<strong>" + md_inline(str_slice(s, i + 2, close2), base) + "</strong>"));
-        }
+    Bool word = c == 95;
+    Int bit2 = if (c == 42) { 1 } else { 2 };
+    Bool try2 = (c == 42 || c == 95) && nx == c && md_open_live(dead, bit2) && md_opens(s, i, 2, word);
+    Int close2 = if (try2) { md_close(s, str_slice(s, i, i + 2), i + 2, word) } else { -1 };
+    if (close2 > i + 2) {
+        return md_in(s, close2 + 2, base, dead, b.push("<strong>" + md_inline(str_slice(s, i + 2, close2), base) + "</strong>"));
     }
-    if (c == 126 && nx == 126) {
-        Int close3 = md_close(s, "~~", i + 2, false);
-        if (close3 > i + 2 && md_opens(s, i, 2, false)) {
-            return md_in(s, close3 + 2, base, b.push("<del>" + md_inline(str_slice(s, i + 2, close3), base) + "</del>"));
-        }
+    Int dead2 = if (try2 && close2 < 0) { dead + bit2 } else { dead };
+    Bool try3 = c == 126 && nx == 126 && md_open_live(dead2, 4) && md_opens(s, i, 2, false);
+    Int close3 = if (try3) { md_close(s, "~~", i + 2, false) } else { -1 };
+    if (close3 > i + 2) {
+        return md_in(s, close3 + 2, base, dead2, b.push("<del>" + md_inline(str_slice(s, i + 2, close3), base) + "</del>"));
     }
-    if (c == 42 || c == 95) {
-        Str d1 = str_from_code(c);
-        Int close1 = md_close(s, d1, i + 1, c == 95);
-        if (close1 > i + 1 && md_opens(s, i, 1, c == 95)) {
-            return md_in(s, close1 + 1, base, b.push("<em>" + md_inline(str_slice(s, i + 1, close1), base) + "</em>"));
-        }
+    Int dead3 = if (try3 && close3 < 0) { dead2 + 4 } else { dead2 };
+    Int bit1 = if (c == 42) { 8 } else { 16 };
+    Bool try1 = (c == 42 || c == 95) && md_open_live(dead3, bit1) && md_opens(s, i, 1, word);
+    Int close1 = if (try1) { md_close(s, str_from_code(c), i + 1, word) } else { -1 };
+    if (close1 > i + 1) {
+        return md_in(s, close1 + 1, base, dead3, b.push("<em>" + md_inline(str_slice(s, i + 1, close1), base) + "</em>"));
     }
-    return md_in(s, i + 1, base, b.push(md_esc(str_from_code(c))));
+    Int dead4 = if (try1 && close1 < 0) { dead3 + bit1 } else { dead3 };
+    return md_in(s, i + 1, base, dead4, b.push(md_esc(str_from_code(c))));
 }
+
+// May an opener of the delimiter `bit` still find a closer?
+Bool md_open_live(Int dead, Int bit) { return (dead / bit) % 2 == 0; }
 
 // Index of the next run of exactly `ticks`, or -1.
 Int md_find_run(Str s, Str ticks, Int from) {
@@ -579,6 +598,9 @@ MdLink md_link_at(Str s, Int i) {
     return MdLink { .ok = true, .text = str_slice(s, i + 1, close), .url = url, .title = title, .end = paren + 1 };
 }
 
+// A link's text and destination nest brackets and parentheses at most 32
+// deep (CommonMark's bound for parentheses), so an unclosed run of them
+// costs each opener a bounded scan, not the rest of the text.
 Int md_bracket_close(Str s, Int i, Int depth) {
     if (i >= str_len(s)) { return -1; }
     Int c = str_char_at(s, i);
@@ -588,7 +610,7 @@ Int md_bracket_close(Str s, Int i, Int depth) {
         Int close = md_find_run(s, str_slice(s, i, k), k);
         return md_bracket_close(s, if (close >= 0) { close + (k - i) } else { k }, depth);
     }
-    if (c == 91) { return md_bracket_close(s, i + 1, depth + 1); }
+    if (c == 91) { return if (depth >= 32) { -1 } else { md_bracket_close(s, i + 1, depth + 1) }; }
     if (c == 93) { return if (depth == 0) { i } else { md_bracket_close(s, i + 1, depth - 1) }; }
     return md_bracket_close(s, i + 1, depth);
 }
@@ -597,7 +619,7 @@ Int md_paren_close(Str s, Int i, Int depth) {
     if (i >= str_len(s)) { return -1; }
     Int c = str_char_at(s, i);
     if (c == 92) { return md_paren_close(s, i + 2, depth); }
-    if (c == 40) { return md_paren_close(s, i + 1, depth + 1); }
+    if (c == 40) { return if (depth >= 32) { -1 } else { md_paren_close(s, i + 1, depth + 1) }; }
     if (c == 41) { return if (depth == 0) { i } else { md_paren_close(s, i + 1, depth - 1) }; }
     if (c == 10) { return -1; }
     return md_paren_close(s, i + 1, depth);

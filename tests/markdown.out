@@ -24,5 +24,9 @@ ok raw html is text
 ok attribute breakout
 ok escapes
 ok unmatched
+ok deep list is text past 16
+ok deep quote is text past 16
+ok short row spans
+ok pathological sizes
 ok crlf and tabs
 exit 0
