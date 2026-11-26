@@ -71,8 +71,17 @@ pub Int ds_default_retry_ms() { return 1000; }
 
 // One event: `event:`, `id:` when given, `retry:` unless the default,
 // a `data:` line for each of `data_lines`, and the blank line. A line
-// break inside an id would end the field early, so it is dropped.
+// break (CR, LF or CRLF) would end a field early and start another, so
+// one in the type or the id is dropped, and one in a data line starts a
+// further `data:` line: the event's data is still the text given, and
+// nothing in it can become an `event:`, `id:` or `retry:` field.
 pub Str ds_send(Str event_type, List(Str) data_lines, Str event_id = "", Int retry_ms = 1000) {
+    return ds_event(ds_one_line(event_type), ds_split_lines(data_lines), event_id, retry_ms);
+}
+
+// The event, its type and data lines already free of line breaks (the
+// SDK's own events build them so: ds_keyed, ds_one_line).
+Str ds_event(Str event_type, List(Str) data_lines, Str event_id, Int retry_ms) {
     StrBuf b0 = StrBuf().push("event: ").push(event_type).push("\n");
     StrBuf b1 = if (event_id == "") { b0 } else { b0.push("id: ").push(ds_one_line(event_id)).push("\n") };
     StrBuf b2 = if (retry_ms > 0 && retry_ms != ds_default_retry_ms()) { b1.push(f"retry: {retry_ms}\n") } else { b1 };
@@ -84,7 +93,33 @@ StrBuf ds_data_lines(List(Str) ls, Int i, StrBuf b) {
     return ds_data_lines(ls, i + 1, b.push("data: ").push(ls[i]).push("\n"));
 }
 
-Str ds_one_line(Str s) { return str_replace(str_replace(s, "\r", ""), "\n", ""); }
+// Each line split at its breaks; a list with none is returned as it is.
+List(Str) ds_split_lines(List(Str) ls) {
+    return if (ds_any_break(ls, 0)) { ds_split_at(ls, 0, ListBuf()) } else { ls };
+}
+
+Bool ds_any_break(List(Str) ls, Int i) {
+    if (i >= ls.len()) { return false; }
+    if (str_contains(ls[i], "\n") || str_contains(ls[i], "\r")) { return true; }
+    return ds_any_break(ls, i + 1);
+}
+
+List(Str) ds_split_at(List(Str) ls, Int i, ListBuf(Str) acc) {
+    if (i >= ls.len()) { return acc.finish(); }
+    List(Str) parts = str_split(str_replace(str_replace(ls[i], "\r\n", "\n"), "\r", "\n"), "\n");
+    return ds_split_at(ls, i + 1, ds_push_all(parts, 0, acc));
+}
+
+ListBuf(Str) ds_push_all(List(Str) xs, Int i, ListBuf(Str) acc) {
+    if (i >= xs.len()) { return acc; }
+    return ds_push_all(xs, i + 1, acc.push(xs[i]));
+}
+
+// Without CR and LF: for fields that must stay on one line.
+Str ds_one_line(Str s) {
+    if (!str_contains(s, "\n") && !str_contains(s, "\r")) { return s; }
+    return str_replace(str_replace(s, "\r", ""), "\n", "");
+}
 
 // `key` before each line of `text` (a CRLF counts as one break).
 List(Str) ds_keyed(Str key, Str text) {
@@ -109,7 +144,7 @@ pub Str ds_patch_elements(Str elements, Str selector = "", DsMode mode = ModeOut
     List(Str) ns = if (nname == "html") { [] } else { ["namespace " + nname] };
     List(Str) els = if (elements == "") { [] } else { ds_keyed("elements", elements) };
     List(Str) lines = sel.concat(md).concat(vt).concat(vts).concat(ns).concat(els);
-    return ds_send(ds_event_patch_elements(), lines, event_id = event_id, retry_ms = retry_ms);
+    return ds_event(ds_event_patch_elements(), lines, event_id, retry_ms);
 }
 
 // Remove the elements a selector matches.
@@ -121,7 +156,7 @@ pub Str ds_remove_elements(Str selector, Bool use_view_transition = false, Str v
 // `null` removes, an object recurses.
 pub Str ds_patch_signals(Str signals, Bool only_if_missing = false, Str event_id = "", Int retry_ms = 1000) {
     List(Str) oim = if (only_if_missing) { ["onlyIfMissing true"] } else { [] };
-    return ds_send(ds_event_patch_signals(), oim.concat(ds_keyed("signals", signals)), event_id = event_id, retry_ms = retry_ms);
+    return ds_event(ds_event_patch_signals(), oim.concat(ds_keyed("signals", signals)), event_id, retry_ms);
 }
 
 // Patch signals from any value with a JSON encoding.

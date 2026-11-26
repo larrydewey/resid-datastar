@@ -2,6 +2,8 @@ ok send minimal
 ok send id retry data
 ok send default retry omitted
 ok send id line break dropped
+ok send type line break dropped
+ok send data line breaks split
 ok patch minimal
 ok patch all options
 ok patch transition selector needs transition
