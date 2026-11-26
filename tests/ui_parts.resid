@@ -49,7 +49,17 @@ Int main() {
         check("no grant", bare.has_grant, false),
         check("cap parts", cap_family("network(readonly)") + "/" + cap_mode("network(readonly)") + "/" + cap_mode("process"), "network/readonly/"),
         check("cap writes", f"{cap_writes("filesystem")} {cap_writes("filesystem(readonly)")} {cap_writes("args")} {cap_writes("network")}", "true false false true"),
-        check("cap badges", cap_badges(["args", "process"]), "<span class=\"badge cap plain\" title=\"capability\">args</span> <span class=\"badge cap warn\" title=\"capability\">process</span>"),
+        // Only the families with a read-only mode, in that mode, and args
+        // only read; every other family can act (as resid-manifest and the
+        // compiler read them).
+        check("cap acts", f"{cap_writes("device")} {cap_writes("display")} {cap_writes("accessibility")} {cap_writes("declassify")} {cap_writes("provision")} {cap_writes("assume")} {cap_writes("native_gl")} {cap_writes("environment")}",
+            "true true true true true true true true"),
+        check("cap readonly families", f"{cap_writes("device(readonly)")} {cap_writes("terminal(readonly)")} {cap_writes("clock(readonly)")} {cap_writes("network( readonly )")} {cap_writes(" filesystem(readonly) ")}",
+            "false false false true false"),
+        check("cap readonly only where a mode exists", f"{cap_writes("process(readonly)")} {cap_writes("display(readonly)")} {cap_writes("native_gl(readonly)")} {cap_writes("declassify(readonly)")} {cap_writes("environment(readonly)")}",
+            "true true true true true"),
+        check("cap readonly spelled whole", f"{cap_writes("filesystem(readonly)x")} {cap_writes("filesystem(readonly")} {cap_writes("unknown")}", "true true true"),
+        check("cap badges",cap_badges(["args", "process"]), "<span class=\"badge cap plain\" title=\"capability\">args</span> <span class=\"badge cap warn\" title=\"capability\">process</span>"),
         check("cap none", cap_badges([]), "<span class=\"badge good\">no capabilities</span>"),
         check("snippet", dep_snippet("web", "2.1.0", "k"), "[dependencies.web]\nversion = \"2.1.0\"\npubkey = \"k\""),
         check("diff same", diffed("a\nb\n", "a\nb\n"), " 1:1:a| 2:2:b| +0 -0"),

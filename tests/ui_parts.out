@@ -9,6 +9,10 @@ ok bad toml says why
 ok no grant
 ok cap parts
 ok cap writes
+ok cap acts
+ok cap readonly families
+ok cap readonly only where a mode exists
+ok cap readonly spelled whole
 ok cap badges
 ok cap none
 ok snippet

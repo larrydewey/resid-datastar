@@ -133,13 +133,18 @@ pub Str cap_mode(Str c) {
     return if (p >= 0 && q > p) { str_trim(str_slice(c, p + 1, q)) } else { "" };
 }
 
-// Does a grant reach outside the program: a family with no read-only
-// mode, or one of the families that can only act?
+// Does a grant reach outside the program, or act? Only reading is
+// plain: `args`, and the five families that have a read-only mode
+// (filesystem, network, terminal, clock, device) in that mode, spelled
+// as resid-manifest reads it (the entry ends in "(readonly)"). Every
+// other family acts in full -- process, environment, display,
+// accessibility, declassify, provision, assume, native_<module> -- and
+// so does one this list does not know.
 pub Bool cap_writes(Str c) {
     Str f = cap_family(c);
-    Str m = cap_mode(c);
-    if (m == "readonly") { return false; }
-    return f == "filesystem" || f == "network" || f == "process" || f == "environment" || f == "terminal" || f == "clock" || f == "_";
+    if (f == "args") { return false; }
+    Bool moded = f == "filesystem" || f == "network" || f == "terminal" || f == "clock" || f == "device";
+    return !(moded && str_ends_with(str_trim(c), "(readonly)"));
 }
 
 // The grant as badges: read-only grants plain, the rest marked.
