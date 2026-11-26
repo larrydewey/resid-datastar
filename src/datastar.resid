@@ -259,11 +259,12 @@ pub Str ds_console_error(Str message, Str event_id = "", Int retry_ms = 1000) {
     return ds_execute_script("console.error(" + ds_json_str(message) + ")", event_id = event_id, retry_ms = retry_ms);
 }
 
-// Dispatch a CustomEvent named `name` with `detail_json` as its detail,
-// on the elements `selector` matches (the document when empty).
+// Dispatch a CustomEvent named `name` with `detail_json` (JSON, its < > &
+// escaped as in ds_json_str) as its detail, on the elements `selector`
+// matches (the document when empty).
 pub Str ds_dispatch_event(Str name, Str detail_json, Str selector = "", Bool bubbles = true, Bool cancelable = true, Bool composed = true, Str event_id = "", Int retry_ms = 1000) {
     Str targets = if (selector == "") { "[document]" } else { "document.querySelectorAll(" + ds_json_str(selector) + ")" };
-    Str init = f"{{bubbles: {bubbles}, cancelable: {cancelable}, composed: {composed}, detail: " + detail_json + "}";
+    Str init = f"{{bubbles: {bubbles}, cancelable: {cancelable}, composed: {composed}, detail: " + ds_json_html_safe(detail_json) + "}";
     Str js = "const e = new CustomEvent(" + ds_json_str(name) + ", " + init + "); " + targets + ".forEach(t => t.dispatchEvent(e))";
     return ds_execute_script(js, event_id = event_id, retry_ms = retry_ms);
 }
@@ -399,10 +400,20 @@ pub Bool ds_signal_bool(Value signals, Str path) {
 
 // ─── Text ───────────────────────────────────────────────────────────────
 
-// A JSON string literal (also a JavaScript one).
+// A JSON string literal (also a JavaScript one), with < > & written as
+// \u003c \u003e \u0026, so it is safe inside a <script> too: the
+// script sugar below puts it there, and "</script>" would end the element
+// and make the rest markup.
 pub Str ds_json_str(Str s) {
     Result(Str, SerialError) t = to_json(s);
-    return t else { "\"\"" };
+    return ds_json_html_safe(t else { "\"\"" });
+}
+
+// JSON text with < > & as \u escapes. In valid JSON they occur only
+// inside strings, where the escape means the same character.
+pub Str ds_json_html_safe(Str json) {
+    if (!str_contains(json, "<") && !str_contains(json, ">") && !str_contains(json, "&")) { return json; }
+    return str_replace(str_replace(str_replace(json, "&", "\\u0026"), "<", "\\u003c"), ">", "\\u003e");
 }
 
 // Text for an HTML element body: & < > escaped. Not for an attribute

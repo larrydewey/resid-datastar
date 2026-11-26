@@ -69,8 +69,11 @@ The client: `ds_client_reply()` serves the embedded bundle at
 `ds_script_tag()` loads it. `ds_cdn_script_tag()` loads the same bytes
 from jsDelivr instead, pinned with a subresource-integrity hash.
 
-`ds_escape_html`, `ds_escape_attr`, `ds_attr` and `ds_json_str` are there
-for building markup and scripts safely.
+`ds_escape_html` (element text), `ds_escape_attr` (an attribute value in
+either quote), `ds_attr` and `ds_json_str` (a string literal safe inside a
+`<script>`: `<`, `>` and `&` are `\u` escapes) are there for building
+markup and scripts safely. `ds_execute_script`'s script is written as
+given, so build any value in it with `ds_json_str`, as the sugar does.
 
 `ds_execute_script` and its sugar run an inline `<script>`. Under a
 Content-Security-Policy without `'unsafe-inline'`, give the script a nonce

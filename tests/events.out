@@ -29,6 +29,8 @@ ok keepalive
 ok escape html
 ok escape attr
 ok attr single quote
+ok script sugar cannot close the script
+ok json string html-safe
 ok json string
 ok reply head
 ok reply body

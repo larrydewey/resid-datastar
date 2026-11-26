@@ -81,7 +81,7 @@ has "unknown version and tab fall back" '<h1 id="md-web-11">web 1.1</h1>'
 # View events, tab by tab.
 view web '{"ver":"1.0.0","tab":"manifest"}'
 has "view signals" 'data: signals {"ver":"1.0.0","tab":"manifest","from":"1.0.0"}'
-has "view url" "replaceState({}, &#39;&#39;, &quot;/pkg/web?v=1.0.0&amp;tab=manifest&quot;)" 
+has "view url" 'replaceState({}, &#39;&#39;, &quot;/pkg/web?v=1.0.0\\u0026tab=manifest&quot;)'
 has "manifest fields" '<tr><th>repository</th><td><a href="https://example.org/web"'
 has "manifest grant" 'network(readonly)</span></p><p class="muted">The most'
 has "manifest snippet" "\[dependencies.web\]"
@@ -113,7 +113,7 @@ has "view of a missing package" "This package is gone"
 # Files, raw, downloads, refusals.
 get /ui/file/web/1.1.0/src/web.resid > /dev/null
 has "file view" "<code>src/web.resid</code>"
-has "file view url" "tab=files&amp;file=src/web.resid"
+has "file view url" 'tab=files\\u0026file=src/web.resid'
 [ "$(get /raw/web/1.0.0/README.md)" = 200 ] && grep -q "<script>alert(1)</script>" "$W/got" && ok "raw file" || bad "raw file"
 curl -s -D "$W/head" -o /dev/null "$URL/raw/web/1.0.0/README.md"
 grep -qi "^content-type: text/plain" "$W/head" && grep -qi "^content-security-policy: sandbox" "$W/head" && ok "raw is inert" || bad "raw is inert"
