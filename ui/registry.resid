@@ -17,8 +17,9 @@
 //
 // With --pubkey the index and every archive signature are verified
 // against that key, and the index must carry an unexpired @expires;
-// without it they are only reported present. The
-// server binds 127.0.0.1, reads the registry and never writes it.
+// without it they are only reported present. The server binds
+// 127.0.0.1, answers only requests that name it (127.0.0.1 or localhost
+// at its port), reads the registry and never writes it.
 
 import "../src/datastar.resid";
 import "store.resid";
@@ -650,8 +651,23 @@ List(Str) decoded(List(Str) xs, Int i, ListBuf(Str) acc) {
 
 Str decode_path(Str p) { return str_join(decoded(str_split(p, "/"), 0, ListBuf()), "/"); }
 
+// A request must name this server: 127.0.0.1 or localhost, at the port
+// it is bound to (`o.port`). A page whose own name an attacker re-points
+// at 127.0.0.1 (DNS rebinding) reaches the socket, but its requests carry
+// that name, so they are refused and it cannot read the registry through
+// a visitor's browser.
+Bool host_ok(Opts o, Str host) {
+    Str h = str_to_lower(str_trim(host));
+    Str p = f"{o.port}";
+    Bool bare = o.port == 80 && (h == "127.0.0.1" || h == "localhost");
+    return bare || h == "127.0.0.1:" + p || h == "localhost:" + p;
+}
+
 @requires(filesystem(readonly), clock(readonly))
 HttpOut(Live) route(Opts o, HttpRequest r) {
+    if (!host_ok(o, http_header(r, "host"))) {
+        return Whole(http_with_header(http_reply_text(403, "text/plain; charset=utf-8", f"403 Forbidden: this server answers to 127.0.0.1:{o.port} and localhost:{o.port} only\n"), "Cache-Control", "no-store"));
+    }
     if (r.method != "GET" && r.method != "HEAD") { return Whole(http_with_header(http_reply_status(405), "Allow", "GET, HEAD")); }
     if (r.path == ds_client_path()) { return Whole(ds_client_reply()); }
     if (r.path == "/") {
@@ -752,7 +768,9 @@ Int main() {
     Int port = http_bound_port(lfd);
     if (o.port_file != "") { filesystem.write_all(o.port_file, f"{port}\n"); }
     println(f"resid-registry-ui: http://127.0.0.1:{port}/ serving " + o.root);
-    HttpOut(Live) closure(HttpRequest) h = lambda(r) { route(o, r) };
+    // Requests are checked against the port bound, which --port 0 picks.
+    Opts bound = with(o, o.root, port, o.port_file, o.pubkey, o.cdn, o.poll_ms, o.requests, o.ok);
+    HttpOut(Live) closure(HttpRequest) h = lambda(r) { route(bound, r) };
     Result(Int, RegionError) served = spawn (network(readonly), filesystem(readonly), clock(readonly)) {
         return http_stream_loop(lfd, h, http_limits(), o.requests);
     };

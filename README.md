@@ -86,7 +86,10 @@ residc ui/registry.resid -o resid-registry-ui -depmap deps.txt
 ```
 
 It reads the directory `resid-pkg publish` writes and serves, on
-127.0.0.1 only and without ever writing:
+127.0.0.1 only and without ever writing. It answers only requests whose
+`Host` names it (`127.0.0.1:<port>` or `localhost:<port>`), so a site
+that re-points its own name at 127.0.0.1 (DNS rebinding) is refused
+(403) instead of reading the registry through a visitor's browser:
 
 - **Packages**: every published package with its newest version,
   description, licence and capability grant, searched as you type (names,

@@ -183,6 +183,14 @@ has "serial-less index" '<span class="badge bad">index without @serial/@expires<
 cp "$W/idx.orig" "$REG/pkg/index.resid-idx"; cp "$W/sig.orig" "$REG/pkg/index.resid-sig"
 get / > /dev/null
 has "fresh index verified" "index verified"
+
+# Only this server's own names reach it (DNS rebinding).
+PORT="${URL##*:}"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -H "Host: attacker.example:$PORT" "$URL/")" = 403 ] && ok "foreign host refused" || bad "foreign host refused"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -H "Host: attacker.example" "$URL/pkg/web")" = 403 ] && ok "foreign host without port refused" || bad "foreign host without port refused"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -H "Host: 127.0.0.1:1" "$URL/")" = 403 ] && ok "another port refused" || bad "another port refused"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -H "Host: LocalHost:$PORT" "$URL/")" = 200 ] && ok "localhost served" || bad "localhost served"
+[ "$(curl -s -o /dev/null -w '%{http_code}' --http1.0 -H "Host:" "$URL/")" = 403 ] && ok "no host refused" || bad "no host refused"
 kill $UIPID 2>/dev/null; wait $UIPID 2>/dev/null
 
 # The wrong key: the index does not verify.
