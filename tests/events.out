@@ -27,6 +27,8 @@ ok console
 ok dispatch
 ok keepalive
 ok escape html
+ok escape attr
+ok attr single quote
 ok json string
 ok reply head
 ok reply body

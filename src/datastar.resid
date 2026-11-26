@@ -405,13 +405,14 @@ pub Str ds_json_str(Str s) {
     return t else { "\"\"" };
 }
 
-// Text for an HTML element body: & < > escaped.
+// Text for an HTML element body: & < > escaped. Not for an attribute
+// value, where a quote ends it: use ds_escape_attr (or ds_attr).
 pub Str ds_escape_html(Str s) {
     return str_replace(str_replace(str_replace(s, "&", "&amp;"), "<", "&lt;"), ">", "&gt;");
 }
 
-// Text for a double-quoted attribute value.
-pub Str ds_escape_attr(Str s) { return str_replace(ds_escape_html(s), "\"", "&quot;"); }
+// Text for an attribute value, double- or single-quoted: & < > " ' escaped.
+pub Str ds_escape_attr(Str s) { return str_replace(str_replace(ds_escape_html(s), "\"", "&quot;"), "'", "&#39;"); }
 
 // ─── The client ─────────────────────────────────────────────────────────
 

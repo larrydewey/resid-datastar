@@ -45,6 +45,9 @@ Int main() {
             "event: datastar-patch-elements\ndata: selector body\ndata: mode append\ndata: elements <script data-effect=\"el.remove()\">const e = new CustomEvent(\"saved\", {bubbles: true, cancelable: true, composed: false, detail: {\"id\":1}}); document.querySelectorAll(\"#f\").forEach(t => t.dispatchEvent(e))</script>\n\n"),
         check("keepalive", ds_keepalive(), ":\n\n"),
         check("escape html", ds_escape_html("<a & b>"), "&lt;a &amp; b&gt;"),
+        // An attribute value is safe in either quote: ' as well as ".
+        check("escape attr", ds_escape_attr("a'b\"c<d&e>"), "a&#39;b&quot;c&lt;d&amp;e&gt;"),
+        check("attr single quote", "<p title='" + ds_escape_attr("x' onmouseover='y") + "'>", "<p title='x&#39; onmouseover=&#39;y'>"),
         check("json string", ds_json_str("a\"\n\\"), "\"a\\\"\\n\\\\\""),
         check("reply head", str_join(ds_reply([ds_keepalive()]).headers, "|"), "Content-Type: text/event-stream|Cache-Control: no-cache"),
         check("reply body", body_text(ds_reply([ds_send("a", []), ds_send("b", [])])), "event: a\n\nevent: b\n\n"),

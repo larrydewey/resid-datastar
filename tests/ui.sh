@@ -81,7 +81,7 @@ has "unknown version and tab fall back" '<h1 id="md-web-11">web 1.1</h1>'
 # View events, tab by tab.
 view web '{"ver":"1.0.0","tab":"manifest"}'
 has "view signals" 'data: signals {"ver":"1.0.0","tab":"manifest","from":"1.0.0"}'
-has "view url" "replaceState({}, '', &quot;/pkg/web?v=1.0.0&amp;tab=manifest&quot;)" 
+has "view url" "replaceState({}, &#39;&#39;, &quot;/pkg/web?v=1.0.0&amp;tab=manifest&quot;)" 
 has "manifest fields" '<tr><th>repository</th><td><a href="https://example.org/web"'
 has "manifest grant" 'network(readonly)</span></p><p class="muted">The most'
 has "manifest snippet" "\[dependencies.web\]"
