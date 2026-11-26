@@ -58,7 +58,7 @@ has "search escapes the query" "“&lt;b&gt;”"
 # A package page: newest version, readme tab.
 [ "$(get /pkg/web)" = 200 ] && ok "package 200" || bad "package"
 has "package newest" "<h1 id=\"title\">web <code>1.1.0</code></h1>"
-has "package readme" '<h1 id="web-11">web 1.1</h1>'
+has "package readme" '<h1 id="md-web-11">web 1.1</h1>'
 has "package latest badge" '<span class="badge good">latest</span>'
 has "package hash" "hash matches"
 has "package signature" "signature verified"
@@ -71,10 +71,12 @@ has "readme markdown" "<li><code>json</code> replies</li>"
 has "readme relative link" 'href="/pkg/web?v=1.0.0&amp;tab=files&amp;file=LICENSE"'
 has "readme script escaped" "&lt;script&gt;alert(1)&lt;/script&gt;"
 hasnt "readme script not markup" "<script>alert(1)"
+has "readme heading namespaced" '<h2 id="md-pulse">pulse</h2>'
+[ "$(grep -o 'id="pulse"' "$W/got" | wc -l)" = 1 ] && ok "readme cannot take the page's ids" || bad "readme cannot take the page's ids"
 get "/pkg/web?v=1.0.0&tab=files&file=LICENSE" > /dev/null
 has "deep link to a file" "MIT licence text"
 get "/pkg/web?v=nope&tab=nope" > /dev/null
-has "unknown version and tab fall back" '<h1 id="web-11">web 1.1</h1>'
+has "unknown version and tab fall back" '<h1 id="md-web-11">web 1.1</h1>'
 
 # View events, tab by tab.
 view web '{"ver":"1.0.0","tab":"manifest"}'

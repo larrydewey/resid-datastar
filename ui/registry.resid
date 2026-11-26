@@ -272,7 +272,7 @@ Str file_base(Release r) { return "/pkg/" + pct(r.entry.name) + "?v=" + pct(r.en
 Str readme_panel(Release r) {
     Option(ArchFile) f = arch_find(r.files, r.readme, 0);
     return match f {
-        Some(x) => "<div class=\"md\">" + if (str_ends_with(str_to_upper(x.path), ".TXT") || !str_contains(x.path, ".")) { "<pre>" + esc(file_text(r.arch, x)) + "</pre>" } else { md_html(file_text(r.arch, x), file_base(r)) } + "</div>",
+        Some(x) => "<div class=\"md\">" + if (str_ends_with(str_to_upper(x.path), ".TXT") || !str_contains(x.path, ".")) { "<pre>" + esc(file_text(r.arch, x)) + "</pre>" } else { md_html_in_page(file_text(r.arch, x), file_base(r)) } + "</div>",
         None => "<p class=\"muted\">This version has no README. Its manifest and files are in the other tabs.</p>"
     };
 }

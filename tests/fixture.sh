@@ -20,7 +20,7 @@ mk() { # mk <dir> <toml> <file>=<text>...
     "$PKG" publish "$d" "$REG" "$W/k.sec" > /dev/null
 }
 mk web1 '[package]\nname = "web"\nversion = "1.0.0"\ndescription = "A tiny web framework"\nlicense = "MIT"\nrepository = "https://example.org/web"\nkeywords = ["http", "server"]\n\n[capabilities]\ngrant = ["network(readonly)"]\n\n[dependencies.resid-json]\nversion = "0.1.0"\ncapabilities = []\n' \
-    'README.md=# web\n\nA *tiny* framework. See [the licence](LICENSE).\n\n- routes\n- `json` replies\n\n```resid\nInt main() { return 0; }\n```\n<script>alert(1)</script>\n' \
+    'README.md=# web\n\nA *tiny* framework. See [the licence](LICENSE).\n\n- routes\n- `json` replies\n\n```resid\nInt main() { return 0; }\n```\n<script>alert(1)</script>\n\n## pulse\n' \
     'LICENSE=MIT licence text\n' \
     'src/web.resid=// web\npub Int port() { return 8080; }\npub Str name() { return "web"; }\n' \
     'src/old.resid=pub Int old() { return 1; }\n'

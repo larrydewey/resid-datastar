@@ -8,6 +8,10 @@ Str md(Str s) { return md_html(s, "/raw/p/1/"); }
 Int main() {
     List(Bool) r = [
         check("heading", md("# Title *x*\n## Two ##"), "<h1 id=\"title-x\">Title <em>x</em></h1>\n<h2 id=\"two\">Two</h2>\n"),
+        // In a page, a heading's id and the anchors to it are namespaced,
+        // so a README cannot take an id the page patches (#pulse, #urlsync).
+        check("in page ids namespaced", md_html_in_page("# pulse\n## urlsync\n[up](#pulse) [x](javascript:1) ![i](#urlsync)\n\ntext <h1 id=\"a\"> <a href=\"#b\">", "/r/"),
+            "<h1 id=\"md-pulse\">pulse</h1>\n<h2 id=\"md-urlsync\">urlsync</h2>\n<p><a href=\"#md-pulse\" rel=\"nofollow noopener\">up</a> <a href=\"#md-\" rel=\"nofollow noopener\">x</a> <a class=\"md-img\" href=\"#md-urlsync\" rel=\"nofollow noopener\">i</a></p>\n<p>text &lt;h1 id=\"a\"&gt; &lt;a href=\"#b\"&gt;</p>\n"),
         check("setext", md("Big\n===\nSmall\n---"), "<h1 id=\"big\">Big</h1>\n<h2 id=\"small\">Small</h2>\n"),
         check("paragraphs", md("one\ntwo\n\nthree"), "<p>one\ntwo</p>\n<p>three</p>\n"),
         check("hard break", md("a  \nb"), "<p>a<br>\nb</p>\n"),

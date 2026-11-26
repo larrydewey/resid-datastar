@@ -7,12 +7,29 @@
 // against `base`, so a README's `LICENSE` link opens that file.
 //
 //   md_html(text, base)
+//   md_html_in_page(text, base)   heading ids and anchors under "md-"
 
 import "../src/datastar.resid";
 
 pub Str md_html(Str text, Str base) {
     List(Str) ls = str_split(str_replace(str_replace(text, "\r\n", "\n"), "\t", "    "), "\n");
     return md_blocks(ls, 0, base, StrBuf());
+}
+
+// md_html for a page that has ids of its own: every heading id and every
+// anchor link to one starts with "md-", so a README cannot take an id the
+// page uses (the registry UI's Datastar patches go to #panel, #pulse,
+// #urlsync by id, and a heading named "pulse" would catch them). Text
+// never holds a bare "<" (it is escaped), so these are only the
+// renderer's own tags.
+pub Str md_html_in_page(Str text, Str base) {
+    Str h = md_prefix_ids(md_html(text, base), 1);
+    return str_replace(str_replace(h, "<a href=\"#", "<a href=\"#md-"), "<a class=\"md-img\" href=\"#", "<a class=\"md-img\" href=\"#md-");
+}
+
+Str md_prefix_ids(Str h, Int level) {
+    if (level > 6) { return h; }
+    return md_prefix_ids(str_replace(h, f"<h{level} id=\"", f"<h{level} id=\"md-"), level + 1);
 }
 
 Str md_esc(Str s) { return ds_escape_html(s); }
