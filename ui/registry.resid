@@ -16,7 +16,8 @@
 //                     [--cdn] [--poll-ms N] [--requests N]
 //
 // With --pubkey the index and every archive signature are verified
-// against that key; without it they are only reported present. The
+// against that key, and the index must carry an unexpired @expires;
+// without it they are only reported present. The
 // server binds 127.0.0.1, reads the registry and never writes it.
 
 import "../src/datastar.resid";
@@ -62,7 +63,8 @@ Str size_text(Int n) {
 Str badge(Str kind, Str text) { return "<span class=\"badge " + kind + "\">" + esc(text) + "</span>"; }
 
 Str index_badge(IndexState s) {
-    Str kind = if (s.status == "verified") { "good" } else { if (s.status == "bad signature") { "bad" } else { "plain" } };
+    Bool refused = s.status == "bad signature" || s.status == "expired" || s.status == "without @serial/@expires";
+    Str kind = if (s.status == "verified") { "good" } else { if (refused) { "bad" } else { "plain" } };
     return badge(kind, "index " + s.status);
 }
 
@@ -648,7 +650,7 @@ List(Str) decoded(List(Str) xs, Int i, ListBuf(Str) acc) {
 
 Str decode_path(Str p) { return str_join(decoded(str_split(p, "/"), 0, ListBuf()), "/"); }
 
-@requires(filesystem(readonly))
+@requires(filesystem(readonly), clock(readonly))
 HttpOut(Live) route(Opts o, HttpRequest r) {
     if (r.method != "GET" && r.method != "HEAD") { return Whole(http_with_header(http_reply_status(405), "Allow", "GET, HEAD")); }
     if (r.path == ds_client_path()) { return Whole(ds_client_reply()); }
@@ -739,7 +741,7 @@ Opts parse(Int i, Opts o) {
     return with(o, o.root, o.port, o.port_file, o.pubkey, o.cdn, o.poll_ms, o.requests, false);
 }
 
-@requires(args, filesystem, network(readonly))
+@requires(args, filesystem, network(readonly), clock(readonly))
 Int main() {
     Opts start = Opts { .root = "", .port = 8090, .port_file = "", .pubkey = "", .cdn = false, .poll_ms = 1000, .requests = 0, .ok = true };
     Opts o = parse(1, start);
@@ -751,7 +753,7 @@ Int main() {
     if (o.port_file != "") { filesystem.write_all(o.port_file, f"{port}\n"); }
     println(f"resid-registry-ui: http://127.0.0.1:{port}/ serving " + o.root);
     HttpOut(Live) closure(HttpRequest) h = lambda(r) { route(o, r) };
-    Result(Int, RegionError) served = spawn (network(readonly), filesystem(readonly)) {
+    Result(Int, RegionError) served = spawn (network(readonly), filesystem(readonly), clock(readonly)) {
         return http_stream_loop(lfd, h, http_limits(), o.requests);
     };
     Int n = served else { -1 };

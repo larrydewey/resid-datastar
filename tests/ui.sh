@@ -167,6 +167,22 @@ get "/pkg/web?v=1.0.0" > /dev/null
 has "named archive still verified" "signature verified"
 hasnt "named archive not flagged" "archive holds"
 rm -f "$REG"/pkg/util-7.0.0.resid-*
+
+# A correctly signed index that has expired, or has no @serial/@expires,
+# is refused as resid-manifest refuses it. resid-pkg sign signs a file's
+# hex SHA-256, which is what the index signature covers.
+cp "$REG/pkg/index.resid-idx" "$W/idx.orig"; cp "$REG/pkg/index.resid-sig" "$W/sig.orig"
+resign() { cp "$W/idx.new" "$W/ix.resid-pkg"; "$PKG" sign "$W/ix" "$W/k.sec" > /dev/null; cp "$W/idx.new" "$REG/pkg/index.resid-idx"; cp "$W/ix.resid-sig" "$REG/pkg/index.resid-sig"; }
+sed 's/^@expires .*/@expires 1000/' "$W/idx.orig" > "$W/idx.new"; resign
+get / > /dev/null
+has "expired index" '<span class="badge bad">index expired</span>'
+hasnt "expired index not verified" "index verified"
+grep -v '^@serial\|^@expires' "$W/idx.orig" > "$W/idx.new"; resign
+get /pkg/web > /dev/null
+has "serial-less index" '<span class="badge bad">index without @serial/@expires</span>'
+cp "$W/idx.orig" "$REG/pkg/index.resid-idx"; cp "$W/sig.orig" "$REG/pkg/index.resid-sig"
+get / > /dev/null
+has "fresh index verified" "index verified"
 kill $UIPID 2>/dev/null; wait $UIPID 2>/dev/null
 
 # The wrong key: the index does not verify.

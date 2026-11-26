@@ -8,7 +8,8 @@ repository = "https://github.com/larrydewey/resid-datastar"
 
 # The SDK is pure: no capabilities. The registry UI (ui/registry.resid)
 # grants itself what it uses from its own main: args, filesystem (the
-# port file; the registry is only read) and network(readonly).
+# port file; the registry is only read), network(readonly) and
+# clock(readonly) (the signed index's expiry).
 [capabilities]
 grant = []
 

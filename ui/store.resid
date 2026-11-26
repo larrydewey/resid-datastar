@@ -15,7 +15,8 @@ import "ed25519.resid";
 // the hash the index (else the -sha256 file) gives.
 type Entry = { Str name; Str version; Str recorded; Bool indexed; };
 
-// The index: absent, present but not checked (no key), verified, or bad.
+// The index: "absent", "unsigned", "signed" (no key to check it),
+// "verified", "bad signature", "expired" or "without @serial/@expires".
 type IndexState = { Bool present; Str status; Int listed; };
 
 type Registry = { List(Entry) entries; IndexState index; Str fingerprint; };
@@ -89,8 +90,35 @@ pub List(Str) pkg_files(Str root) {
     return sort(filesystem.list_dir(dir));
 }
 
+// The index's signed `@serial N` and `@expires T` (Unix seconds) lines,
+// read as resid-pkg writes them; 0 when absent.
+type IdxMeta = { Int serial; Int expires; };
+
+pub IdxMeta idx_meta(Str text) { return idx_meta_at(str_split(text, "\n"), 0, IdxMeta { .serial = 0, .expires = 0 }); }
+
+pub IdxMeta idx_meta_at(List(Str) ls, Int i, IdxMeta m) {
+    if (i >= ls.len()) { return m; }
+    List(Str) p = words(str_trim(ls[i]));
+    Bool two = p.len() == 2 && str_is_int(p[1]);
+    IdxMeta m2 = if (two && p[0] == "@serial") { IdxMeta { .serial = str_parse_int(p[1]), .expires = m.expires } }
+        else { if (two && p[0] == "@expires") { IdxMeta { .serial = m.serial, .expires = str_parse_int(p[1]) } } else { m } };
+    return idx_meta_at(ls, i + 1, m2);
+}
+
+// A verified index is still refused as resid-manifest refuses it: one
+// without @serial/@expires, and one whose @expires has passed (a mirror
+// frozen on, or replaying, an old index). The UI keeps no state, so it
+// cannot see a serial lower than one it saw before, as resid-manifest
+// does.
+pub Str fresh_status(Str idx, Int now) {
+    IdxMeta m = idx_meta(idx);
+    if (m.serial <= 0 || m.expires <= 0) { return "without @serial/@expires"; }
+    if (m.expires <= now) { return "expired"; }
+    return "verified";
+}
+
 // What is published: the index's entries, then archives it does not list.
-@requires(filesystem(readonly))
+@requires(filesystem(readonly), clock(readonly))
 pub Registry load(Str root, Str pubkey) {
     Str idx = read_text(root + "/pkg/index.resid-idx");
     Str sig = str_trim(read_text(root + "/pkg/index.resid-sig"));
@@ -98,7 +126,7 @@ pub Registry load(Str root, Str pubkey) {
     List(Str) files = pkg_files(root);
     List(Entry) extra = unlisted(root, files, listed, 0, ListBuf());
     Bool present = idx != "";
-    Str status = if (!present) { "absent" } else { if (sig == "") { "unsigned" } else { if (pubkey == "") { "signed" } else { if (verify_sig(hex_encode(sha256_bytes(http_bytes(idx))), hex_bytes(sig), hex_bytes(pubkey))) { "verified" } else { "bad signature" } } } };
+    Str status = if (!present) { "absent" } else { if (sig == "") { "unsigned" } else { if (pubkey == "") { "signed" } else { if (verify_sig(hex_encode(sha256_bytes(http_bytes(idx))), hex_bytes(sig), hex_bytes(pubkey))) { fresh_status(idx, clock.now_sec()) } else { "bad signature" } } } };
     IndexState st = IndexState { .present = present, .status = status, .listed = listed.len() };
     Str fp = str_sha256(idx + "\n" + sig + "\n" + str_join(files, "\n"));
     return Registry { .entries = sort_entries(listed.concat(extra)), .index = st, .fingerprint = fp };

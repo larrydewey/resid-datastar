@@ -91,7 +91,10 @@ It reads the directory `resid-pkg publish` writes and serves, on
 - **Packages**: every published package with its newest version,
   description, licence and capability grant, searched as you type (names,
   descriptions and keywords), and the index's state: verified against
-  `--pubkey`, signed, unsigned, absent, or a bad signature.
+  `--pubkey`, signed, unsigned, absent, a bad signature, or refused as
+  `resid-manifest` refuses it: expired (past its signed `@expires`) or
+  without `@serial`/`@expires`. The UI keeps no state, so unlike
+  `resid-manifest` it cannot tell an older serial replayed.
 - **A package** (`/pkg/<name>?v=&tab=&file=&from=`): a version picker, the
   version's checks (the recorded hash against the archive's actual
   SHA-256, its signature against the key, that the archive's own
