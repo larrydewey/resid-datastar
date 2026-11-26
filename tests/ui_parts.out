@@ -7,6 +7,10 @@ ok signing
 ok bad toml
 ok bad toml says why
 ok no grant
+ok deep manifest refused
+ok deep manifest inline tables
+ok brackets in strings and comments
+ok nesting at the bound
 ok cap parts
 ok cap writes
 ok cap acts

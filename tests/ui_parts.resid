@@ -47,6 +47,12 @@ Int main() {
         check("bad toml", bad.ok, false),
         check("bad toml says why", str_starts_with(bad.error, "resid.toml does not parse"), true),
         check("no grant", bare.has_grant, false),
+        // A manifest nested deeper than 64 is not parsed: resid-toml's time
+        // grows with the square of the depth, and every page reads manifests.
+        check("deep manifest refused", manifest_of("[package]\nname = \"x\"\n[capabilities]\ngrant = " + str_repeat("[", 65) + str_repeat("]", 65) + "\n").error, "resid.toml nests deeper than 64"),
+        check("deep manifest inline tables", manifest_of("a = " + str_repeat("{b = ", 65) + "1" + str_repeat("}", 65) + "\n").ok, false),
+        check("brackets in strings and comments", manifest_of("[package]\nname = \"" + str_repeat("[", 80) + "\\\"\"\nversion = '" + str_repeat("{", 80) + "'\n# " + str_repeat("[", 80) + "\n").name, str_repeat("[", 80) + "\""),
+        check("nesting at the bound", manifest_of("a = " + str_repeat("[", 64) + str_repeat("]", 64) + "\n").ok, true),
         check("cap parts", cap_family("network(readonly)") + "/" + cap_mode("network(readonly)") + "/" + cap_mode("process"), "network/readonly/"),
         check("cap writes", f"{cap_writes("filesystem")} {cap_writes("filesystem(readonly)")} {cap_writes("args")} {cap_writes("network")}", "true false false true"),
         // Only the families with a read-only mode, in that mode, and args

@@ -29,11 +29,33 @@ pub Manifest manifest_none(Str why) {
 }
 
 pub Manifest manifest_of(Str text) {
+    if (toml_too_deep(http_bytes(text), 0, 0, 0, false, 64)) { return manifest_none("resid.toml nests deeper than 64"); }
     Result(Value, SerialError) got = from_toml(text);
     return match got {
         Ok(v) => manifest_from(v),
         Err(e) => manifest_none("resid.toml does not parse: " + error_text(e))
     };
+}
+
+// Are arrays or inline tables (or a table header's brackets) nested
+// deeper than `limit`? An archive's resid.toml is untrusted, and
+// resid-toml's time grows with the square of the depth: 16000 deep took
+// 21 s, and the home page reads every package's newest manifest. Over
+// UTF-8 bytes; `q` is 0 outside a string, 34 in a basic one (with
+// escapes, `esc` after a backslash), 39 in a literal one, 35 in a
+// comment. A triple-quoted string reads as three single ones, which can
+// only count a bracket too many.
+Bool toml_too_deep(List(Int) b, Int i, Int d, Int q, Bool esc, Int limit) {
+    if (i >= b.len()) { return false; }
+    Int c = b[i];
+    if (q == 34) { return toml_too_deep(b, i + 1, d, if (!esc && c == 34) { 0 } else { 34 }, !esc && c == 92, limit); }
+    if (q == 39) { return toml_too_deep(b, i + 1, d, if (c == 39) { 0 } else { 39 }, false, limit); }
+    if (q == 35) { return toml_too_deep(b, i + 1, d, if (c == 10) { 0 } else { 35 }, false, limit); }
+    if (c == 34 || c == 39 || c == 35) { return toml_too_deep(b, i + 1, d, c, false, limit); }
+    if ((c == 91 || c == 123) && d >= limit) { return true; }
+    if (c == 91 || c == 123) { return toml_too_deep(b, i + 1, d + 1, 0, false, limit); }
+    if (c == 93 || c == 125) { return toml_too_deep(b, i + 1, d - 1, 0, false, limit); }
+    return toml_too_deep(b, i + 1, d, 0, false, limit);
 }
 
 Manifest manifest_from(Value v) {
