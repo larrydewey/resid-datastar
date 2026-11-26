@@ -94,8 +94,10 @@ It reads the directory `resid-pkg publish` writes and serves, on
   `--pubkey`, signed, unsigned, absent, or a bad signature.
 - **A package** (`/pkg/<name>?v=&tab=&file=&from=`): a version picker, the
   version's checks (the recorded hash against the archive's actual
-  SHA-256, its signature against the key, whether it is the newest), and
-  five tabs. Every view has its own URL, kept in the address bar.
+  SHA-256, its signature against the key, that the archive's own
+  `resid.toml` names this package and version, as `resid-manifest`
+  requires, since a signature covers only the archive's bytes, and
+  whether it is the newest), and five tabs. Every view has its own URL, kept in the address bar.
   - *Readme*: the root README rendered from Markdown. Raw HTML stays
     text, and only http(s), mailto, anchor and relative links survive.
     A relative link opens that file in *Files*.

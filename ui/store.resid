@@ -262,12 +262,27 @@ pub Bool has_nul(List(Int) b, Int i, Int end) {
 
 // One version as the pages show it. `hash_state` is "missing", "matches"
 // or "differs" (the archive against the recorded hash); `sig_state`
-// "unsigned", "signed" (no key to check), "verified" or "invalid".
+// "unsigned", "signed" (no key to check), "verified", "unbound" (the
+// signature verifies, but the archive is another package) or "invalid";
+// `holds` is "" when the archive's manifest names this name and version,
+// else what it holds instead (holds_other).
 type Release = {
     Entry entry; List(Int) arch; List(ArchFile) files;
-    Str actual; Str hash_state; Str sig_state;
+    Str actual; Str hash_state; Str sig_state; Str holds;
     Manifest m; Str readme;
 };
+
+// The signature covers only the archive's bytes (resid-pkg signs its
+// hex SHA-256), so it binds neither name nor version: a signed archive
+// copied to another name's files verifies all the same. resid-manifest
+// accepts an archive only when its own resid.toml names the package and
+// version asked for, and so does this: "" when `m` is `name` `version`,
+// else what the archive holds.
+pub Str holds_other(Manifest m, Str name, Str version) {
+    if (m.name == name && m.version == version) { return ""; }
+    if (m.name == "" || m.version == "") { return "archive names no package"; }
+    return "archive holds " + m.name + " " + m.version;
+}
 
 @requires(filesystem(readonly))
 pub List(Int) read_arch(Str root, Str name, Str version) {
@@ -282,9 +297,12 @@ pub Release release(Str root, Str pubkey, Entry e) {
     Str actual = if (arch.len() == 0) { "" } else { hex_encode(sha256_bytes(arch)) };
     Str sig = str_trim(read_text(pkg_base(root, e.name, e.version) + "-sig"));
     Str hs = if (arch.len() == 0) { "missing" } else { if (actual == e.recorded) { "matches" } else { "differs" } };
-    Str ss = if (sig == "") { "unsigned" } else { if (pubkey == "") { "signed" } else { if (arch.len() > 0 && verify_sig(actual, hex_bytes(sig), hex_bytes(pubkey))) { "verified" } else { "invalid" } } };
-    return Release { .entry = e, .arch = arch, .files = files, .actual = actual, .hash_state = hs, .sig_state = ss,
-        .m = manifest_in(arch, files), .readme = readme_path(files, 0) };
+    Manifest m = manifest_in(arch, files);
+    Str holds = if (arch.len() == 0) { "" } else { holds_other(m, e.name, e.version) };
+    Bool sig_ok = arch.len() > 0 && sig != "" && pubkey != "" && verify_sig(actual, hex_bytes(sig), hex_bytes(pubkey));
+    Str ss = if (sig == "") { "unsigned" } else { if (pubkey == "") { "signed" } else { if (!sig_ok) { "invalid" } else { if (holds == "") { "verified" } else { "unbound" } } } };
+    return Release { .entry = e, .arch = arch, .files = files, .actual = actual, .hash_state = hs, .sig_state = ss, .holds = holds,
+        .m = m, .readme = readme_path(files, 0) };
 }
 
 // The manifest an archive carries.

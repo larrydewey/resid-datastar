@@ -75,6 +75,7 @@ Str hash_badge(Release r) {
 Str sig_badge(Release r) {
     if (r.sig_state == "verified") { return badge("good", "signature verified"); }
     if (r.sig_state == "invalid") { return badge("bad", "signature invalid"); }
+    if (r.sig_state == "unbound") { return badge("bad", "signature not for this package"); }
     if (r.sig_state == "signed") { return badge("plain", "signed (no key to check)"); }
     return badge("plain", "unsigned");
 }
@@ -167,12 +168,14 @@ Str package_rows(List(Row) rs, Int i, StrBuf b) {
     Manifest m = rs[i].m;
     Str n = if (p.versions == 1) { "1 version" } else { f"{p.versions} versions" };
     Str un = if (p.indexed) { "" } else { " " + badge("plain", "not in index") };
+    Str other = if (m.ok) { holds_other(m, p.name, p.latest) } else { "" };
+    Str holds = if (other == "") { "" } else { " " + badge("bad", other) };
     Str lic = mf_field(m, "license");
     Str licb = if (lic == "") { "" } else { badge("plain", lic) + " " };
     Str desc = mf_field(m, "description");
     Str d = if (desc == "") { "" } else { "<p class=\"desc muted\">" + esc(desc) + "</p>" };
     Str row = "<li><a href=\"/pkg/" + pct(p.name) + "\"><strong>" + esc(p.name) + "</strong></a><code>" + esc(p.latest) + "</code>"
-        + "<span class=\"grow\"></span>" + licb + grant_badges(m) + un + " <span class=\"muted\">" + n + "</span>" + d + "</li>";
+        + "<span class=\"grow\"></span>" + licb + grant_badges(m) + holds + un + " <span class=\"muted\">" + n + "</span>" + d + "</li>";
     return package_rows(rs, i + 1, b.push(row));
 }
 
@@ -238,7 +241,8 @@ Str summary(Opts o, Release r, List(Entry) vs) {
     Str latest = if (vs[0].version == r.entry.version) { badge("good", "latest") + " " } else { badge("warn", "newer: " + vs[0].version) + " " };
     Str listed = if (r.entry.indexed) { "" } else { " " + badge("plain", "not in index") };
     Str dl = "/download/" + pct(r.entry.name) + "/" + pct(r.entry.version);
-    return "<div id=\"summary\">" + d + "<p>" + latest + licb + hash_badge(r) + " " + sig_badge(r) + listed + "</p>"
+    Str holds = if (r.holds == "") { "" } else { " " + badge("bad", r.holds) };
+    return "<div id=\"summary\">" + d + "<p>" + latest + licb + hash_badge(r) + " " + sig_badge(r) + holds + listed + "</p>"
         + "<p>" + grant_badges(m) + "</p>"
         + "<p class=\"muted\"><a href=\"" + dl + "\">download</a> &middot; " + size_text(r.arch.len()) + f" &middot; {r.files.len()} files</p></div>";
 }

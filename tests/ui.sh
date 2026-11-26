@@ -153,6 +153,20 @@ get /pkg/resid-serial > /dev/null
 has "tamper hash" "hash differs"
 has "tamper signature" "signature invalid"
 cp "$W/orig" "$REG/pkg/resid-serial-0.1.0.resid-pkg"
+
+# A signed archive under another name or version: its signature covers
+# only its bytes, so the archive must name the package it is shown as.
+for x in pkg sha256 sig; do cp "$REG/pkg/web-1.0.0.resid-$x" "$REG/pkg/util-7.0.0.resid-$x"; done
+get "/pkg/util?v=7.0.0" > /dev/null
+has "renamed archive flagged" '<span class="badge bad">archive holds web 1.0.0</span>'
+has "renamed archive signature" "signature not for this package"
+hasnt "renamed archive not verified" "signature verified"
+get / > /dev/null
+has "renamed archive on home" '<span class="badge bad">archive holds web 1.0.0</span>'
+get "/pkg/web?v=1.0.0" > /dev/null
+has "named archive still verified" "signature verified"
+hasnt "named archive not flagged" "archive holds"
+rm -f "$REG"/pkg/util-7.0.0.resid-*
 kill $UIPID 2>/dev/null; wait $UIPID 2>/dev/null
 
 # The wrong key: the index does not verify.
