@@ -38,6 +38,13 @@ Int main() {
         check("get without parameter", read_text(req("GET", "other=1", "", true)), "error: no datastar query parameter"),
         check("post without body", read_text(req("POST", "", "  ", true)), "error: no signals in the request body"),
         check("invalid json", str_starts_with(read_text(req("POST", "", "{\"a\":", true)), "error: invalid signals: "), true),
+        // Nesting is bounded before decoding: a deep document costs the
+        // decoder time quadratic in its depth.
+        check("deep nesting refused", read_text(req("POST", "", str_repeat("[", 65) + str_repeat("]", 65), true)), "error: invalid signals: nested deeper than 64"),
+        check("deep nesting refused in a query", read_text(req("GET", "datastar=" + str_repeat("%7B%22a%22%3A", 200) + "1" + str_repeat("%7D", 200), "", true)), "error: invalid signals: nested deeper than 64"),
+        check("nesting at the bound", str_len(read_text(req("POST", "", str_repeat("[", 64) + str_repeat("]", 64), true))), 128),
+        check("many shallow arrays", str_starts_with(read_text(req("POST", "", "[" + str_repeat("[1],", 400000) + "[1]]", true)), "[[1],[1],"), true),
+        check("brackets in strings do not nest", read_text(req("POST", "", "{\"a\":\"" + str_repeat("[{", 100) + "\\\"[\"}", true)), "{\"a\":\"" + str_repeat("[{", 100) + "\\\"[\"}"),
         check("typed", ints(req("POST", "", "[3, 1, 2]", true)), "[3, 1, 2]"),
         check("typed mismatch", str_starts_with(ints(req("POST", "", "{\"a\":1}", true)), "error: invalid signals"), true),
         check("is request", f"{ds_is_request(req("GET", "", "", true))} {ds_is_request(req("GET", "", "", false))}", "true false"),

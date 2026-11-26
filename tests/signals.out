@@ -6,6 +6,11 @@ ok patch body
 ok get without parameter
 ok post without body
 ok invalid json
+ok deep nesting refused
+ok deep nesting refused in a query
+ok nesting at the bound
+ok many shallow arrays
+ok brackets in strings do not nest
 ok typed
 ok typed mismatch
 ok is request

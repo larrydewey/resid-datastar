@@ -317,12 +317,35 @@ pub Result(Str, Str) ds_signals_json(HttpRequest r) {
 }
 
 // The signals, decoded into `T`: a record with a JSON decoding, or a
-// `Value` for whatever the page sent.
+// `Value` for whatever the page sent. Arrays and objects nested deeper
+// than `ds_max_depth()` are refused before decoding.
 @needs(Decode(T, JsonDec))
 pub Result(T, Str) ds_read_signals(HttpRequest r) {
     Str text = ds_signals_json(r)?;
+    if (ds_too_deep(text, ds_max_depth())) { return Err(f"invalid signals: nested deeper than {ds_max_depth()}"); }
     Result(T, SerialError) got = from_json(text);
     return match got { Ok(v) => Ok(v), Err(e) => Err("invalid signals: " + error_text(e)) };
+}
+
+// How deep signals may nest. A page's signals are a shallow object, and
+// the JSON decoder's time grows with the square of the depth, so one
+// small request nested thousands deep would hold the server for seconds.
+pub Int ds_max_depth() { return 64; }
+
+// Is an array or object in the JSON text nested deeper than `limit`?
+// Strings (escapes included) are skipped. UTF-8 bytes: every byte JSON
+// structures with is ASCII, which no multi-byte character contains.
+pub Bool ds_too_deep(Str text, Int limit) { return ds_depth_at(http_bytes(text), 0, 0, false, false, limit); }
+
+Bool ds_depth_at(List(Int) b, Int i, Int d, Bool in_str, Bool esc, Int limit) {
+    if (i >= b.len()) { return false; }
+    Int c = b[i];
+    if (in_str) { return ds_depth_at(b, i + 1, d, esc || c != 34, !esc && c == 92, limit); }
+    if (c == 34) { return ds_depth_at(b, i + 1, d, true, false, limit); }
+    if ((c == 91 || c == 123) && d >= limit) { return true; }
+    if (c == 91 || c == 123) { return ds_depth_at(b, i + 1, d + 1, false, false, limit); }
+    if (c == 93 || c == 125) { return ds_depth_at(b, i + 1, d - 1, false, false, limit); }
+    return ds_depth_at(b, i + 1, d, false, false, limit);
 }
 
 // The signals as a Value tree.
